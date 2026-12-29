@@ -1,11 +1,10 @@
 #![forbid(unsafe_code)]
 
-//! Identify by message: one named property of the Message's context, read
-//! after the Message exists and called the claim.
+//! Identify by message: one context property of the Xmip Stream, read once its
+//! connection may send and called the claim.
 //!
-//! By the time this runs, default promotion has already put what the content
-//! says about its sender into the context — an EDI sender id, a routing key,
-//! a `From` the envelope reader lifted. This identifier is told which key
+//! What the incoming stream had is on the Xmip Stream by then — a header, a
+//! routing key, a `From`. This identifier is told which key
 //! names the sender and reads it. The claim is *detected*: it was read out of
 //! what is there, nobody presented it, and nothing proves it. That is what
 //! ADR-0019 clause 5 means by identity traveling on the message layer, and
@@ -19,15 +18,15 @@
 //! message.property   the key that was read   evidence
 //! ```
 
-use identify::{IdentifyError, MessageIdentifier, Presented};
-use message::Message;
+use identify::{IdentifyError, Presented, StreamIdentifier};
+use stream::Stream;
 use xcore::Mechanism;
 use xcore::ScalarValue;
 
 /// The mechanism this module implements, declared here.
 ///
-/// One named property of the Message's context: an EDI sender id promoted
-/// earlier, a routing key. **Identifies. Does not authenticate.**
+/// One context property of the Xmip Stream: a header naming the sender, a
+/// routing key. **Identifies. Does not authenticate.**
 #[must_use]
 pub fn mechanism() -> Mechanism {
     Mechanism::declare(
@@ -42,7 +41,7 @@ pub fn mechanism() -> Mechanism {
 /// The evidence name carrying the key the claim was read from.
 pub const PROPERTY: &str = "message.property";
 
-/// Reads one named property of the Message's context.
+/// Reads one context property of the Xmip Stream.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MessageProperty {
     key: String,
@@ -62,13 +61,13 @@ impl MessageProperty {
     }
 }
 
-impl MessageIdentifier for MessageProperty {
+impl StreamIdentifier for MessageProperty {
     fn mechanism(&self) -> Mechanism {
         mechanism()
     }
 
-    fn identify(&self, message: &Message) -> Result<Option<Presented>, IdentifyError> {
-        let value = match message.context().get(&self.key) {
+    fn identify(&self, stream: &Stream) -> Result<Option<Presented>, IdentifyError> {
+        let value = match stream.context().get(&self.key) {
             None | Some(ScalarValue::Null) => return Ok(None),
             Some(ScalarValue::Text(text)) => text.trim().to_string(),
             Some(ScalarValue::Integer(number)) => number.to_string(),
@@ -97,34 +96,22 @@ impl MessageIdentifier for MessageProperty {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use context::MessageContext;
-    use message::{MessageSection, MessageTreatment};
-    use stream::Stream;
-    use xcore::{Established, Layer, MessageId, SectionId, StreamId};
+    use context::Context;
+    use xcore::{Established, Layer, StreamId};
 
-    fn message(context: MessageContext) -> Message {
-        Message::received(
-            MessageId::new(1),
-            vec![MessageSection {
-                section_id: SectionId::new(2),
-                name: None,
-                stream: Stream::new(StreamId::new(3), b"ISA*00*".to_vec(), None),
-                contract: None,
-            }],
-            context,
-            MessageTreatment::default(),
-        )
+    fn stream(context: Context) -> Stream {
+        Stream::new(StreamId::new(3), b"ISA*00*".to_vec(), None).with_context(context)
     }
 
     #[test]
-    fn a_promoted_property_is_presented_as_a_detected_claim_naming_its_key() {
+    fn a_property_is_presented_as_a_detected_claim_naming_its_key() {
         let context =
-            MessageContext::new().with_value("edi.x12.isa06", ScalarValue::Text("PARTYX ".into()));
+            Context::new().with_value("edi.x12.isa06", ScalarValue::Text("PARTYX ".into()));
 
         let claim = MessageProperty::new("edi.x12.isa06")
-            .identify(&message(context))
-            .expect("the message should be read")
-            .expect("the message should carry a claim");
+            .identify(&stream(context))
+            .expect("the stream should be read")
+            .expect("the stream should carry a claim");
 
         assert_eq!(claim.value, "PARTYX");
         assert_eq!(claim.established, Established::Detected);
@@ -137,37 +124,36 @@ mod tests {
     }
 
     #[test]
-    fn a_message_without_the_property_presents_nothing() {
+    fn a_stream_without_the_property_presents_nothing() {
         let context =
-            MessageContext::new().with_value("source.uri", ScalarValue::Text("file:///in".into()));
+            Context::new().with_value("source.uri", ScalarValue::Text("file:///in".into()));
 
         assert!(
             MessageProperty::new("edi.x12.isa06")
-                .identify(&message(context))
-                .expect("the message should be read")
+                .identify(&stream(context))
+                .expect("the stream should be read")
                 .is_none()
         );
     }
 
     #[test]
     fn a_numeric_property_is_presented_as_its_text() {
-        let context = MessageContext::new().with_value("party.number", ScalarValue::Integer(42));
+        let context = Context::new().with_value("party.number", ScalarValue::Integer(42));
 
         let claim = MessageProperty::new("party.number")
-            .identify(&message(context))
-            .expect("the message should be read")
-            .expect("the message should carry a claim");
+            .identify(&stream(context))
+            .expect("the stream should be read")
+            .expect("the stream should carry a claim");
 
         assert_eq!(claim.value, "42");
     }
 
     #[test]
     fn a_binary_property_is_an_error_naming_the_key() {
-        let context =
-            MessageContext::new().with_value("blob", ScalarValue::Binary(vec![0xff, 0x00]));
+        let context = Context::new().with_value("blob", ScalarValue::Binary(vec![0xff, 0x00]));
 
         let failure = MessageProperty::new("blob")
-            .identify(&message(context))
+            .identify(&stream(context))
             .expect_err("a binary property should be refused");
 
         assert!(failure.message.contains("`blob` is binary"), "{failure}");
@@ -175,10 +161,10 @@ mod tests {
 
     #[test]
     fn an_empty_property_is_an_error_and_not_an_absence() {
-        let context = MessageContext::new().with_value("sender", ScalarValue::Text("  ".into()));
+        let context = Context::new().with_value("sender", ScalarValue::Text("  ".into()));
 
         let failure = MessageProperty::new("sender")
-            .identify(&message(context))
+            .identify(&stream(context))
             .expect_err("an empty property should be refused");
 
         assert!(failure.message.contains("names nobody"), "{failure}");

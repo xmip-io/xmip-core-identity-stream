@@ -1,6 +1,6 @@
 # xmip-core-identify-message
 
-Identify by message: reads one named property of the Message's context and calls it the claim, detected and unproven. A technology of [xmip-core-identify](https://github.com/xmip-io/xmip-core-identify).
+Identify by the content: reads one named context property of the Xmip Stream, before a Xmip Message is made of it, and calls it the claim, detected and unproven. A technology of [xmip-core-identify](https://github.com/xmip-io/xmip-core-identify).
 
 ## Verification
 
