@@ -1,10 +1,10 @@
 [package]
-name = "xmip-core-identify-message"
+name = "xmip-core-identity-stream"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-repository = "https://github.com/xmip-io/xmip-core-identify-message"
-description = "Identify by message: reads one context property of the Xmip Stream and calls it the claim, detected and unproven. A xmip-core-identify technology."
+repository = "https://github.com/xmip-io/xmip-core-identity-stream"
+description = "Identify by the Xmip Stream: reads one context property of the Xmip Stream and calls it the claim, detected and unproven. A xmip-core-identity technology."
 publish.workspace = true
 
 [lib]
@@ -14,7 +14,7 @@ path = "src/lib.rs"
 # A Technology depends on its parent Capability, never the reverse
 # (repository-model.md). The mechanism is xmip-core's, declared once; the
 # Stream and its context are the Foundation's.
-identify = { workspace = true }
+identity = { workspace = true }
 xcore = { workspace = true }
 stream = { workspace = true }
 context = { workspace = true }

@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Identify by message: one context property of the Xmip Stream, read once its
+//! Identify by the Xmip Stream: one context property of the Xmip Stream, read once its
 //! connection may send and called the claim.
 //!
 //! What the incoming stream had is on the Xmip Stream by then — a header, a
@@ -15,10 +15,10 @@
 //! evidence names it, so the record says which key the claim came from:
 //!
 //! ```text
-//! message.property   the key that was read   evidence
+//! stream.property   the key that was read   evidence
 //! ```
 
-use identify::{IdentifyError, Presented, StreamIdentifier};
+use identity::identify::{IdentifyError, Presented, StreamIdentifier};
 use stream::Stream;
 use xcore::Mechanism;
 use xcore::ScalarValue;
@@ -31,7 +31,7 @@ use xcore::ScalarValue;
 pub fn mechanism() -> Mechanism {
     Mechanism::declare(
         env!("CARGO_PKG_NAME"),
-        "message",
+        "stream",
         xcore::IdentityClass::SharedSecret,
         xcore::Layer::Message,
         xcore::Assurance::Identifies,
@@ -39,15 +39,15 @@ pub fn mechanism() -> Mechanism {
 }
 
 /// The evidence name carrying the key the claim was read from.
-pub const PROPERTY: &str = "message.property";
+pub const PROPERTY: &str = "stream.property";
 
 /// Reads one context property of the Xmip Stream.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct MessageProperty {
+pub struct StreamProperty {
     key: String,
 }
 
-impl MessageProperty {
+impl StreamProperty {
     /// Read the property under `key`.
     #[must_use]
     pub fn new(key: impl Into<String>) -> Self {
@@ -61,7 +61,7 @@ impl MessageProperty {
     }
 }
 
-impl StreamIdentifier for MessageProperty {
+impl StreamIdentifier for StreamProperty {
     fn mechanism(&self) -> Mechanism {
         mechanism()
     }
@@ -108,7 +108,7 @@ mod tests {
         let context =
             Context::new().with_value("edi.x12.isa06", ScalarValue::Text("PARTYX ".into()));
 
-        let claim = MessageProperty::new("edi.x12.isa06")
+        let claim = StreamProperty::new("edi.x12.isa06")
             .identify(&stream(context))
             .expect("the stream should be read")
             .expect("the stream should carry a claim");
@@ -116,7 +116,7 @@ mod tests {
         assert_eq!(claim.value, "PARTYX");
         assert_eq!(claim.established, Established::Detected);
         assert_eq!(claim.layer(), Layer::Message);
-        assert_eq!(claim.mechanism.name(), "message");
+        assert_eq!(claim.mechanism.name(), "stream");
         assert_eq!(
             claim.evidence,
             vec![(PROPERTY.to_string(), "edi.x12.isa06".to_string())]
@@ -129,7 +129,7 @@ mod tests {
             Context::new().with_value("source.uri", ScalarValue::Text("file:///in".into()));
 
         assert!(
-            MessageProperty::new("edi.x12.isa06")
+            StreamProperty::new("edi.x12.isa06")
                 .identify(&stream(context))
                 .expect("the stream should be read")
                 .is_none()
@@ -140,7 +140,7 @@ mod tests {
     fn a_numeric_property_is_presented_as_its_text() {
         let context = Context::new().with_value("party.number", ScalarValue::Integer(42));
 
-        let claim = MessageProperty::new("party.number")
+        let claim = StreamProperty::new("party.number")
             .identify(&stream(context))
             .expect("the stream should be read")
             .expect("the stream should carry a claim");
@@ -152,7 +152,7 @@ mod tests {
     fn a_binary_property_is_an_error_naming_the_key() {
         let context = Context::new().with_value("blob", ScalarValue::Binary(vec![0xff, 0x00]));
 
-        let failure = MessageProperty::new("blob")
+        let failure = StreamProperty::new("blob")
             .identify(&stream(context))
             .expect_err("a binary property should be refused");
 
@@ -163,7 +163,7 @@ mod tests {
     fn an_empty_property_is_an_error_and_not_an_absence() {
         let context = Context::new().with_value("sender", ScalarValue::Text("  ".into()));
 
-        let failure = MessageProperty::new("sender")
+        let failure = StreamProperty::new("sender")
             .identify(&stream(context))
             .expect_err("an empty property should be refused");
 
