@@ -18,8 +18,8 @@
 //! stream.property   the key that was read   evidence
 //! ```
 
-use identity::identify::{IdentifyError, Presented, StreamIdentifier};
-use stream::Stream;
+use identity::identify::{IdentifyError, Presented, XmipStreamIdentifier};
+use stream::XmipStream;
 use xcore::Mechanism;
 use xcore::ScalarValue;
 
@@ -43,11 +43,11 @@ pub const PROPERTY: &str = "stream.property";
 
 /// Reads one context property of the Xmip Stream.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct StreamProperty {
+pub struct XmipStreamProperty {
     key: String,
 }
 
-impl StreamProperty {
+impl XmipStreamProperty {
     /// Read the property under `key`.
     #[must_use]
     pub fn new(key: impl Into<String>) -> Self {
@@ -61,12 +61,12 @@ impl StreamProperty {
     }
 }
 
-impl StreamIdentifier for StreamProperty {
+impl XmipStreamIdentifier for XmipStreamProperty {
     fn mechanism(&self) -> Mechanism {
         mechanism()
     }
 
-    fn identify(&self, stream: &Stream) -> Result<Option<Presented>, IdentifyError> {
+    fn identify(&self, stream: &XmipStream) -> Result<Option<Presented>, IdentifyError> {
         let value = match stream.context().get(&self.key) {
             None | Some(ScalarValue::Null) => return Ok(None),
             Some(ScalarValue::Text(text)) => text.trim().to_string(),
@@ -97,10 +97,10 @@ impl StreamIdentifier for StreamProperty {
 mod tests {
     use super::*;
     use context::Context;
-    use xcore::{Established, Layer, StreamId};
+    use xcore::{Established, Layer, XmipStreamId};
 
-    fn stream(context: Context) -> Stream {
-        Stream::new(StreamId::new(3), b"ISA*00*".to_vec(), None).with_context(context)
+    fn stream(context: Context) -> XmipStream {
+        XmipStream::new(XmipStreamId::new(3), b"ISA*00*".to_vec(), None).with_context(context)
     }
 
     #[test]
@@ -108,7 +108,7 @@ mod tests {
         let context =
             Context::new().with_value("edi.x12.isa06", ScalarValue::Text("PARTYX ".into()));
 
-        let claim = StreamProperty::new("edi.x12.isa06")
+        let claim = XmipStreamProperty::new("edi.x12.isa06")
             .identify(&stream(context))
             .expect("the stream should be read")
             .expect("the stream should carry a claim");
@@ -129,7 +129,7 @@ mod tests {
             Context::new().with_value("source.uri", ScalarValue::Text("file:///in".into()));
 
         assert!(
-            StreamProperty::new("edi.x12.isa06")
+            XmipStreamProperty::new("edi.x12.isa06")
                 .identify(&stream(context))
                 .expect("the stream should be read")
                 .is_none()
@@ -140,7 +140,7 @@ mod tests {
     fn a_numeric_property_is_presented_as_its_text() {
         let context = Context::new().with_value("party.number", ScalarValue::Integer(42));
 
-        let claim = StreamProperty::new("party.number")
+        let claim = XmipStreamProperty::new("party.number")
             .identify(&stream(context))
             .expect("the stream should be read")
             .expect("the stream should carry a claim");
@@ -152,7 +152,7 @@ mod tests {
     fn a_binary_property_is_an_error_naming_the_key() {
         let context = Context::new().with_value("blob", ScalarValue::Binary(vec![0xff, 0x00]));
 
-        let failure = StreamProperty::new("blob")
+        let failure = XmipStreamProperty::new("blob")
             .identify(&stream(context))
             .expect_err("a binary property should be refused");
 
@@ -163,7 +163,7 @@ mod tests {
     fn an_empty_property_is_an_error_and_not_an_absence() {
         let context = Context::new().with_value("sender", ScalarValue::Text("  ".into()));
 
-        let failure = StreamProperty::new("sender")
+        let failure = XmipStreamProperty::new("sender")
             .identify(&stream(context))
             .expect_err("an empty property should be refused");
 
