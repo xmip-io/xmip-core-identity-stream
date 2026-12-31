@@ -19,7 +19,7 @@
 //! ```
 
 use identity::identify::{IdentifyError, Presented, XmipStreamIdentifier};
-use stream::XmipStream;
+use stream::BaseStream;
 use xcore::Mechanism;
 use xcore::ScalarValue;
 
@@ -66,7 +66,7 @@ impl XmipStreamIdentifier for XmipStreamProperty {
         mechanism()
     }
 
-    fn identify(&self, stream: &XmipStream) -> Result<Option<Presented>, IdentifyError> {
+    fn identify(&self, stream: &BaseStream) -> Result<Option<Presented>, IdentifyError> {
         let value = match stream.context().get(&self.key) {
             None | Some(ScalarValue::Null) => return Ok(None),
             Some(ScalarValue::Text(text)) => text.trim().to_string(),
@@ -97,10 +97,15 @@ impl XmipStreamIdentifier for XmipStreamProperty {
 mod tests {
     use super::*;
     use context::Context;
+    use stream::XmipStream;
     use xcore::{Established, Layer, XmipStreamId};
 
     fn stream(context: Context) -> XmipStream {
-        XmipStream::new(XmipStreamId::new(3), b"ISA*00*".to_vec(), None).with_context(context)
+        XmipStream::of(
+            XmipStreamId::new(3),
+            None,
+            BaseStream::new(b"ISA*00*".to_vec(), None).with_context(context),
+        )
     }
 
     #[test]
